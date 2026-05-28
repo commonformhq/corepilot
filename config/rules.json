@@ -1,0 +1,14 @@
+{
+	"rules": [
+		{
+			"exe": "notepad.exe",
+			"cpu": "pcores",
+			"priority": "above_normal"
+		},
+		{
+			"exe": "chrome.exe",
+			"cpu": "ecores",
+			"priority": "below_normal"
+		}
+	]
+}
