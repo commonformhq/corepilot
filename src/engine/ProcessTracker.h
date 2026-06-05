@@ -1,11 +1,11 @@
 #pragma once
 
-#include <cstdint>
-#include <vector>
+#include <windows.h>
 #include <string>
+#include <vector>
 
 struct ProcessInfo {
-    uint32_t pid;          // instead of DWORD
+    DWORD pid;
     std::wstring name;
 };
 
