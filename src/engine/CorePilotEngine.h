@@ -25,6 +25,9 @@ public:
     bool isRunning() const { return running; }
 
 private:
+    static const int PROCESS_ENUMERATION_INTERVAL_TICKS = 5; // Enumerate every 5 ticks (5 seconds)
+    int ticksSinceLastEnumeration = 0;
+    std::vector<ProcessInfo> cachedProcesses;
     RuleManager ruleManager;
 
     ProcessTracker processTracker;

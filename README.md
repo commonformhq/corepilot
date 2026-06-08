@@ -177,15 +177,15 @@ No "upgrade now" dialogs.
 * [x] Process state restoration
 * [x] PID reuse handling
 * [x] Rule rollback support
-* [ ] Session persistence
+* [x] Session persistence
 
 ### Phase 4 — Performance Improvements
 
-* [ ] Direct PID lookup
-* [ ] Reduced process enumeration
+* [x] Direct PID lookup
+* [x] Reduced process enumeration
 * [x] Smarter process caching
-* [ ] Event optimization
-* [ ] Memory usage reduction
+* [x] Event optimization
+* [x] Memory usage reduction
 
 ### Phase 5 — WinUI 3 Interface
 

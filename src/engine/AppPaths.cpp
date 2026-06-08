@@ -1,5 +1,8 @@
 #include "AppPaths.h"
 #include <iostream>
+#include <filesystem>
+
+std::string AppPaths::configDirectory = "";
 
 AppPaths::AppPaths()
 {
@@ -35,4 +38,36 @@ void AppPaths::addKnownPath(const std::wstring& exeName, const std::wstring& pat
 bool AppPaths::isKnownPath(const std::wstring& exeName) const
 {
     return pathCache.find(exeName) != pathCache.end();
+}
+
+void AppPaths::setConfigDirectory(const std::string& path)
+{
+    configDirectory = path;
+}
+
+std::string AppPaths::resolveConfigPath(const std::string& filename)
+{
+    // If config directory is set, use it
+    if (!configDirectory.empty())
+    {
+        return configDirectory + "/" + filename;
+    }
+
+    std::string primaryPath = "config/" + filename;
+    std::string fallbackPath = "../../../../../config/" + filename;
+
+    // Try primary path first
+    if (std::filesystem::exists(primaryPath))
+    {
+        return primaryPath;
+    }
+
+    // Try fallback path
+    if (std::filesystem::exists(fallbackPath))
+    {
+        return fallbackPath;
+    }
+
+    // Return primary path for creation
+    return primaryPath;
 }

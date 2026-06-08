@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <string>
 #include <vector>
+#include <optional>
 
 struct ProcessInfo {
     DWORD pid;
@@ -12,4 +13,6 @@ struct ProcessInfo {
 class ProcessTracker {
 public:
     std::vector<ProcessInfo> listProcesses();
+
+    std::optional<ProcessInfo> getProcess(DWORD pid);
 };

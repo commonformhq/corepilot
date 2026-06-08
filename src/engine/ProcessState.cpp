@@ -1,4 +1,10 @@
 #include "ProcessState.h"
+#include <fstream>
+#include <filesystem>
+#include <iostream>
+#include "../../third_party/json.hpp"
+
+using json = nlohmann::json;
 
 bool ProcessState::capture(DWORD pid)
 {
@@ -64,13 +70,34 @@ bool ProcessState::restore(DWORD pid)
 
     HANDLE process =
         OpenProcess(
-            PROCESS_SET_INFORMATION,
+            PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION,
             FALSE,
             pid
         );
 
     if (!process)
     {
+        return false;
+    }
+
+    // Verify creationTime matches to handle PID reuse
+    FILETIME creationTime, exitTime, kernelTime, userTime;
+    if (!GetProcessTimes(process, &creationTime, &exitTime, &kernelTime, &userTime))
+    {
+        CloseHandle(process);
+        return false;
+    }
+
+    ULARGE_INTEGER uli;
+    uli.LowPart = creationTime.dwLowDateTime;
+    uli.HighPart = creationTime.dwHighDateTime;
+    uint64_t currentCreationTime = uli.QuadPart;
+
+    if (currentCreationTime != identity.creationTime)
+    {
+        // PID has been reused by a different process
+        states.erase(it);
+        CloseHandle(process);
         return false;
     }
 
@@ -136,13 +163,34 @@ void ProcessState::restoreAll()
     {
         HANDLE process =
             OpenProcess(
-                PROCESS_SET_INFORMATION,
+                PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION,
                 FALSE,
                 identity.pid
             );
 
         if (!process)
         {
+            continue;
+        }
+
+        // Verify creationTime matches to handle PID reuse
+        FILETIME creationTime, exitTime, kernelTime, userTime;
+        if (!GetProcessTimes(process, &creationTime, &exitTime, &kernelTime, &userTime))
+        {
+            CloseHandle(process);
+            continue;
+        }
+
+        ULARGE_INTEGER uli;
+        uli.LowPart = creationTime.dwLowDateTime;
+        uli.HighPart = creationTime.dwHighDateTime;
+        uint64_t currentCreationTime = uli.QuadPart;
+
+        if (currentCreationTime != identity.creationTime)
+        {
+            // PID has been reused by a different process
+            std::cout << "Skipping restore for PID " << identity.pid << " (creationTime mismatch)" << std::endl;
+            CloseHandle(process);
             continue;
         }
 
@@ -163,4 +211,82 @@ void ProcessState::restoreAll()
     }
 
     states.clear();
+}
+
+bool ProcessState::saveSession(const std::string& path)
+{
+    json j;
+    j["processes"] = json::array();
+
+    for (const auto& [identity, state] : states)
+    {
+        json process;
+        process["pid"] = identity.pid;
+        process["creationTime"] = identity.creationTime;
+        process["priorityClass"] = state.priorityClass;
+        process["affinityMask"] = state.affinityMask;
+        process["affinityCaptured"] = state.affinityCaptured;
+        j["processes"].push_back(process);
+    }
+
+    // Create directory if it doesn't exist
+    std::filesystem::path filePath(path);
+    std::filesystem::path dirPath = filePath.parent_path();
+    if (!dirPath.empty() && !std::filesystem::exists(dirPath))
+    {
+        std::filesystem::create_directories(dirPath);
+    }
+
+    std::ofstream file(path);
+    if (!file.is_open())
+    {
+        std::cout << "Failed to open session file for writing: " << path << std::endl;
+        return false;
+    }
+
+    file << j.dump(4);
+    file.close();
+
+    std::cout << "Saved session state to: " << path << std::endl;
+    return true;
+}
+
+bool ProcessState::loadSession(const std::string& path)
+{
+    std::ifstream file(path);
+    if (!file.is_open())
+    {
+        std::cout << "No session file found at: " << path << std::endl;
+        return false;
+    }
+
+    json j;
+    try
+    {
+        file >> j;
+    }
+    catch (const json::exception& e)
+    {
+        std::cout << "Failed to parse session file: " << e.what() << std::endl;
+        return false;
+    }
+
+    states.clear();
+
+    for (const auto& p : j["processes"])
+    {
+        ProcessIdentity identity;
+        identity.pid = p["pid"];
+        identity.creationTime = p["creationTime"];
+
+        OriginalProcessState state;
+        state.priorityClass = p["priorityClass"];
+        state.affinityMask = p["affinityMask"];
+        state.affinityCaptured = p["affinityCaptured"];
+
+        states[identity] = state;
+    }
+
+    std::cout << "Loaded session state from: " << path << " (" << states.size() << " processes)" << std::endl;
+    return true;
 }

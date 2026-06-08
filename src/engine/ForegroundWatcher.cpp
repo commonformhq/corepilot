@@ -48,8 +48,6 @@ void CALLBACK ForegroundWatcher::WinEventProc(
     DWORD pid = 0;
     GetWindowThreadProcessId(hwnd, &pid);
 
-    std::cout << "[DEBUG] WinEvent fired. HWND: " << hwnd << ", PID: " << pid << std::endl;
-
     if (callback && pid != 0) {
         callback(pid);
     }

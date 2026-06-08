@@ -1,6 +1,7 @@
 #include "CorePilotEngine.h"
 
 #include <iostream>
+#include <filesystem>
 
 CorePilotEngine::CorePilotEngine()
     : ruleExecutor(
@@ -31,6 +32,9 @@ void CorePilotEngine::shutdown()
 
     std::cout << "Shutting down CorePilot..." << std::endl;
 
+    std::string sessionPath = AppPaths::resolveConfigPath("session.json");
+    processState.saveSession(sessionPath);
+
     processState.restoreAll();
 
     foregroundWatcher.stop();
@@ -51,6 +55,34 @@ bool CorePilotEngine::initialize()
 
     affinityManager.initialize(cpuTopology);
 
+    // Load session state before applying rules
+    std::string sessionPath = AppPaths::resolveConfigPath("session.json");
+    processState.loadSession(sessionPath);
+
+    // Load rules
+    std::string rulesPath = AppPaths::resolveConfigPath("rules.json");
+    bool loaded = ruleManager.load(rulesPath);
+
+    if (!loaded)
+    {
+        std::cout
+            << "Failed to load rules.json"
+            << std::endl;
+
+        return false;
+    }
+
+    // Set config directory based on where rules.json was loaded from
+    std::filesystem::path rulesFilePath(rulesPath);
+    if (rulesFilePath.has_parent_path())
+    {
+        AppPaths::setConfigDirectory(rulesFilePath.parent_path().string());
+    }
+
+    std::cout
+        << "CorePilot initialized"
+        << std::endl;
+
     // Initialize currentForegroundPid with the actual foreground window
     HWND foregroundWindow = GetForegroundWindow();
     if (foregroundWindow)
@@ -63,30 +95,6 @@ bool CorePilotEngine::initialize()
             std::wcout << L"Initial foreground PID: " << foregroundPid << std::endl;
         }
     }
-
-    bool loaded =
-        ruleManager.load("config/rules.json");
-
-    if (!loaded)
-    {
-        loaded =
-            ruleManager.load(
-                "../../../../../config/rules.json"
-            );
-    }
-
-    if (!loaded)
-    {
-        std::cout
-            << "Failed to load rules.json"
-            << std::endl;
-
-        return false;
-    }
-
-    std::cout
-        << "CorePilot initialized"
-        << std::endl;
 
     if (!foregroundWatcher.start([this](DWORD pid) {
         this->onForegroundChange(pid);
@@ -104,10 +112,17 @@ void CorePilotEngine::tick()
 
     ruleExecutor.cleanup();
 
-    auto processes =
-        processTracker.listProcesses();
+    // Only enumerate processes periodically to reduce overhead
+    if (ticksSinceLastEnumeration >= PROCESS_ENUMERATION_INTERVAL_TICKS)
+    {
+        cachedProcesses = processTracker.listProcesses();
+        cachedProcesses.shrink_to_fit(); // Reduce memory usage
+        ticksSinceLastEnumeration = 0;
+    }
 
-    for (const auto& process : processes)
+    ticksSinceLastEnumeration++;
+
+    for (const auto& process : cachedProcesses)
     {
         auto rule =
             ruleManager.match(
@@ -120,10 +135,6 @@ void CorePilotEngine::tick()
 
         DWORD currentForeground = currentForegroundPid.load();
         bool isForeground = (process.pid == currentForeground);
-
-        if (process.name == L"Notepad.exe") {
-            std::wcout << L"[DEBUG] Notepad PID: " << process.pid << L", Foreground PID: " << currentForeground << std::endl;
-        }
 
         Rule modifiedRule = *rule;
 

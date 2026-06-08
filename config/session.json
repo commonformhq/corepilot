@@ -1,0 +1,11 @@
+{
+    "processes": [
+        {
+            "affinityCaptured": true,
+            "affinityMask": 1048575,
+            "creationTime": 134253934764960643,
+            "pid": 34772,
+            "priorityClass": 32
+        }
+    ]
+}

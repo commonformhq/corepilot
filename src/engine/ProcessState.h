@@ -1,7 +1,7 @@
 #pragma once
 
 #include <windows.h>
-
+#include <string>
 #include <unordered_map>
 
 #include "ProcessIdentity.h"
@@ -25,6 +25,10 @@ public:
     void cleanup();
 
     void restoreAll();
+
+    bool saveSession(const std::string& path);
+
+    bool loadSession(const std::string& path);
 
 private:
     ProcessIdentityManager identityManager;
